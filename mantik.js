@@ -49,3 +49,15 @@ export function gunGrupla(kayitlar) {
   }
   return out;
 }
+
+export const KULLANICI_UZANTI = "@irsaliye.onsoz";
+// Kullanıcı adı → Firebase e-postası; "@" içeriyorsa e-posta olarak bırakılır.
+export function girisEposta(s) {
+  const k = String(s ?? "").trim().toLocaleLowerCase("en");
+  if (!k) return "";
+  return k.includes("@") ? k : k + KULLANICI_UZANTI;
+}
+export function gorunenAd(e) {
+  const k = String(e ?? "");
+  return k.endsWith(KULLANICI_UZANTI) ? k.slice(0, -KULLANICI_UZANTI.length) : k;
+}

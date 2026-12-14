@@ -63,7 +63,7 @@
 <div id="girisEkrani" hidden>
   <form class="kutu" id="girisForm">
     <h2>İrsaliye Arşivi</h2>
-    <input id="gEposta" type="email" placeholder="E-posta" autocomplete="username" required>
+    <input id="gEposta" type="text" placeholder="Kullanıcı adı" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
     <input id="gSifre" type="password" placeholder="Şifre" autocomplete="current-password" required>
     <div class="hata" id="gHata"></div>
     <button class="ana" style="width:100%">Giriş</button>
@@ -118,9 +118,9 @@
 
 <div class="perde" id="pIzin"><div class="pencere">
   <h2>İzinler</h2>
-  <p style="margin:0 0 10px;font-size:13px;color:var(--soluk)">Buradaki e-postalar belgeleri görebilir. Hesabı önce Firebase konsolunda aç (Authentication → Add user), sonra e-postayı buraya ekle.</p>
+  <p style="margin:0 0 10px;font-size:13px;color:var(--soluk)">Buradaki kullanıcılar belgeleri görebilir. Hesabı önce Firebase konsolunda aç (Authentication → Add user, e-posta yerine <b>kullanıcıadı@irsaliye.onsoz</b>), sonra kullanıcı adını buraya ekle.</p>
   <div id="izinListe"></div>
-  <div style="display:flex;gap:8px;margin-top:12px"><input id="izinYeni" type="email" placeholder="ornek@eposta.com" style="flex:1"><button class="ana" id="izinEkle">Ekle</button></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><input id="izinYeni" type="text" autocapitalize="none" placeholder="kullanıcı adı" style="flex:1"><button class="ana" id="izinEkle">Ekle</button></div>
   <div class="dugmeler"><button id="izinKapat">Kapat</button></div>
 </div></div>
 
@@ -141,12 +141,12 @@ const pAc = id => $(id).classList.add("acik"), pKapat = id => $(id).classList.re
 // --- Giriş ---
 $("girisForm").onsubmit = async e => {
   e.preventDefault(); $("gHata").textContent = "";
-  try { await F.au.signInWithEmailAndPassword(F.auth, $("gEposta").value.trim(), $("gSifre").value); $("gSifre").value = ""; }
+  try { await F.au.signInWithEmailAndPassword(F.auth, M.girisEposta($("gEposta").value), $("gSifre").value); $("gSifre").value = ""; }
   catch (er) {
     const c = er && er.code;
     $("gHata").textContent = c === "auth/network-request-failed" ? "İnternet bağlantısı yok."
       : c === "auth/too-many-requests" ? "Çok fazla deneme oldu, biraz bekleyip tekrar dene."
-      : "E-posta ya da şifre yanlış.";
+      : "Kullanıcı adı ya da şifre yanlış.";
   }
 };
 $("cikis").onclick = () => F.au.signOut(F.auth);
@@ -330,21 +330,21 @@ async function izinOku() {
   const d = await F.fs.getDoc(F.fs.doc(F.db, "ayar", "irsaliye"));
   izinler = d.exists() ? (d.data().epostalar || []) : [];
   $("izinListe").innerHTML = izinler.length
-    ? izinler.map(e => `<div class="izin-satir"><span>${esc(e)}</span><button class="sil" data-e="${esc(e)}">Çıkar</button></div>`).join("")
+    ? izinler.map(e => `<div class="izin-satir"><span>${esc(M.gorunenAd(e))}</span><button class="sil" data-e="${esc(e)}">Çıkar</button></div>`).join("")
     : '<div class="bos" style="padding:10px 0">Henüz kimse yok.</div>';
 }
 async function izinYaz(liste) { await F.fs.setDoc(F.fs.doc(F.db, "ayar", "irsaliye"), { epostalar: liste }); await izinOku(); }
 $("izinAc").onclick = async () => { pAc("pIzin"); try { await izinOku(); } catch { bildir("İzinler okunamadı."); } };
 $("izinKapat").onclick = () => pKapat("pIzin");
 $("izinEkle").onclick = async () => {
-  const e = $("izinYeni").value.trim().toLocaleLowerCase("en");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return bildir("Geçerli bir e-posta yaz.");
+  const e = M.girisEposta($("izinYeni").value);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return bildir("Geçerli bir kullanıcı adı ya da e-posta yaz.");
   if (izinler.includes(e)) return bildir("Zaten listede.");
   try { await izinYaz([...izinler, e]); $("izinYeni").value = ""; bildir("Eklendi"); } catch { bildir("Kaydedilemedi."); }
 };
 $("izinListe").onclick = async ev => {
   const b = ev.target.closest("button[data-e]"); if (!b) return;
-  if (!confirm(`${b.dataset.e} artık belgeleri göremesin mi?`)) return;
+  if (!confirm(`${M.gorunenAd(b.dataset.e)} artık belgeleri göremesin mi?`)) return;
   try { await izinYaz(izinler.filter(x => x !== b.dataset.e)); bildir("Çıkarıldı"); } catch { bildir("Kaydedilemedi."); }
 };
 
@@ -357,7 +357,7 @@ try {
   F.au.onAuthStateChanged(F.auth, u => {
     $("girisEkrani").hidden = !!u; $("uygulama").hidden = !u;
     if (!u) { kayitlar = []; $("liste").innerHTML = ""; return; }
-    $("kim").textContent = u.email || "";
+    $("kim").textContent = M.gorunenAd(u.email);
     $("yukleAc").hidden = $("izinAc").hidden = !anilMi();
     listele();
   });
