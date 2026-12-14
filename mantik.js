@@ -62,3 +62,17 @@ export function gorunenAd(e) {
   const k = String(e ?? "");
   return k.endsWith(KULLANICI_UZANTI) ? k.slice(0, -KULLANICI_UZANTI.length) : k;
 }
+
+// Toplu yükleme: satırda eksik ne var ("" = tamam).
+export function satirEksik(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s.tarih || ""));
+  const gecerli = m && isoTarih(`${m[3]}.${m[2]}.${m[1]}`) === s.tarih;
+  if (!gecerli) return "Tarih gerekli";
+  if (!String(s.firma || "").trim()) return "Firma gerekli";
+  return "";
+}
+export function topluOzet(satirlar) {
+  const o = { tamam: 0, hata: 0, bekliyor: 0 };
+  for (const s of satirlar) o[s.durum in o ? s.durum : "bekliyor"]++;
+  return o;
+}

@@ -51,10 +51,23 @@
   .ust-bilgi .firma { font-size:18px; font-weight:600; }
   .izin-satir { display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--acik); }
   .bildirim { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1d2626; color:#fff; padding:9px 16px; border-radius:8px; display:none; z-index:40; max-width:90vw; }
+  .tsatir { display:grid; grid-template-columns:64px 130px 1fr 110px 1fr 28px; gap:6px; align-items:center; padding:6px 0; border-bottom:1px solid var(--acik); }
+  .tsatir input { width:100%; padding:5px 7px; font-size:14px; }
+  .tsatir .kucuk { width:64px; height:80px; object-fit:contain; border:1px solid var(--kenar); border-radius:4px; background:#fafafa; }
+  .tsatir .ad { grid-column:2 / -1; font-size:12px; color:var(--soluk); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:-2px; }
+  .tsatir .x { padding:2px 6px; color:var(--kirmizi); }
+  .tsatir.tamam { opacity:.55; } .tsatir.tamam .ad { color:#1b7a3a; font-weight:600; }
+  .tsatir.hata .ad { color:var(--kirmizi); font-weight:600; }
+  .tsatir input.eksik { border-color:var(--kirmizi); background:#fff5f4; }
+  .hepsine { display:flex; gap:6px; flex-wrap:wrap; align-items:center; background:var(--acik); padding:8px; border-radius:8px; margin-bottom:8px; font-size:13px; }
+  .hepsine input { padding:5px 7px; }
+  #tListe { max-height:55vh; overflow:auto; }
   .kota { font-size:12px; color:var(--soluk); margin-top:24px; text-align:center; }
   @media (max-width:600px) {
     .satir { flex-wrap:wrap; gap:2px 10px; }
     .satir .ack { flex-basis:100%; order:3; }
+    .tsatir { grid-template-columns:64px 1fr 1fr 28px; }
+    .tsatir .kucuk { grid-row:span 2; }
     header h1 { font-size:16px; }
   }
 </style>
@@ -75,6 +88,7 @@
     <h1>İrsaliye Arşivi</h1>
     <span class="kim" id="kim"></span>
     <button class="ana" id="yukleAc" hidden>+ Yükle</button>
+    <button id="topluAc" hidden>Toplu yükle</button>
     <button id="izinAc" hidden>İzinler</button>
     <button id="cikis">Çıkış</button>
   </header>
@@ -114,6 +128,19 @@
   <label class="alan">Ne olduğu <textarea id="yAck" rows="2"></textarea></label>
   <div class="hata" id="yHata"></div>
   <div class="dugmeler"><button id="yVazgec">Vazgeç</button><button class="ana" id="yKaydet">Kaydet</button></div>
+</div></div>
+
+<div class="perde" id="pToplu"><div class="pencere genis">
+  <h2>Toplu yükle</h2>
+  <div class="birak" id="tBirak">PDF'leri ya da fotoğrafları buraya bırak veya <u>dosya seç</u><br><small>Her dosya ayrı belge olur. İrsaliyenin birden çok sayfası varsa tek PDF olarak tara.</small></div>
+  <input type="file" id="tDosya" accept="application/pdf,image/*" multiple hidden>
+  <div class="hepsine" id="tHepsine" hidden>Hepsine uygula:
+    <input type="date" id="tHTarih"> <input id="tHFirma" list="firmalar" placeholder="Firma" autocomplete="off">
+    <button id="tUygula">Boş olanlara yaz</button>
+  </div>
+  <div id="tListe"></div>
+  <div class="hata" id="tHata"></div>
+  <div class="dugmeler"><span id="tOzet" style="margin-right:auto;font-size:13px;color:var(--soluk)"></span><button id="tKapat">Kapat</button><button class="ana" id="tKaydet">Hepsini kaydet</button></div>
 </div></div>
 
 <div class="perde" id="pIzin"><div class="pencere">
@@ -297,32 +324,148 @@ $("yKaydet").onclick = async () => {
       await fs.updateDoc(fs.doc(db, "irsaliye", duzenlenen.id), { tarih, firma, no, aciklama });
       pKapat("pYukle"); bildir("Kaydedildi"); duzenlenen = null; listele(); return;
     }
-    const ilerle = m => B.textContent = m;
-    let sayfalar = [];
-    for (const f of secilenler) sayfalar = sayfalar.concat(await sayfalaraCevir(f, ilerle));
-    const ref = fs.doc(fs.collection(db, "irsaliye"));
-    let yazilan = 0;
-    try {
-      for (let n = 0; n < sayfalar.length; n++) {
-        ilerle(`Yükleniyor ${n + 1}/${sayfalar.length}`);
-        await fs.setDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`), { v: sayfalar[n] });
-        yazilan = n + 1;
-      }
-      await fs.setDoc(ref, { tarih, firma, no, aciklama, sayfa: sayfalar.length, eklenme: fs.serverTimestamp() });
-    } catch (e) {
-      await Promise.allSettled(Array.from({ length: yazilan }, (_, n) => fs.deleteDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`))));
-      throw e;
-    }
-    pKapat("pYukle"); bildir(`Yüklendi (${sayfalar.length} sayfa)`);
-    if (tarih < $("bas").value || tarih > $("son").value) { if (tarih < $("bas").value) $("bas").value = tarih; else $("son").value = tarih; }
-    listele();
+    const n = await belgeKaydet({ tarih, firma, no, aciklama }, secilenler, m => B.textContent = m);
+    pKapat("pYukle"); bildir(`Yüklendi (${n} sayfa)`);
+    araligaAl([tarih]); listele();
   } catch (e) {
-    H.textContent = e.code === "permission-denied" ? "Yükleme yetkisi yok."
-      : e.message === "okunamadi" ? "Dosya okunamadı. Bozuk ya da desteklenmeyen bir dosya olabilir."
-      : e.message === "Sayfa çok büyük" ? "Bir sayfa çok büyük, sığdırılamadı."
-      : "Yüklenemedi. İnternet bağlantısını kontrol edip tekrar dene.";
+    H.textContent = hataMesaji(e);
   } finally { B.disabled = false; B.textContent = "Kaydet"; }
 };
+
+// Tek belge: dosyaları sayfalara çevirir, önce sayfaları sonra kaydı yazar; yarıda kalırsa yazılan sayfaları siler.
+async function belgeKaydet(meta, dosyalar, ilerle) {
+  const { fs, db } = F;
+  let sayfalar = [];
+  for (const f of dosyalar) sayfalar = sayfalar.concat(await sayfalaraCevir(f, ilerle));
+  const ref = fs.doc(fs.collection(db, "irsaliye"));
+  let yazilan = 0;
+  try {
+    for (let n = 0; n < sayfalar.length; n++) {
+      ilerle(`Yükleniyor ${n + 1}/${sayfalar.length}`);
+      await fs.setDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`), { v: sayfalar[n] });
+      yazilan = n + 1;
+    }
+    await fs.setDoc(ref, { ...meta, sayfa: sayfalar.length, eklenme: fs.serverTimestamp() });
+  } catch (e) {
+    await Promise.allSettled(Array.from({ length: yazilan }, (_, n) => fs.deleteDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`))));
+    throw e;
+  }
+  return sayfalar.length;
+}
+function hataMesaji(e) {
+  return e.code === "permission-denied" ? "Yükleme yetkisi yok."
+    : e.message === "okunamadi" ? "Dosya okunamadı (bozuk ya da desteklenmeyen)."
+    : e.message === "Sayfa çok büyük" ? "Bir sayfa çok büyük, sığdırılamadı."
+    : "Yüklenemedi. İnternet bağlantısını kontrol et.";
+}
+function araligaAl(tarihler) {
+  for (const t of tarihler) { if (t < $("bas").value) $("bas").value = t; if (t > $("son").value) $("son").value = t; }
+}
+
+// --- Toplu yükleme ---
+let toplu = [], topluCalisiyor = false;
+$("topluAc").onclick = () => {
+  if (!topluCalisiyor && toplu.every(s => s.durum === "tamam")) { toplu = []; topluCiz(); }
+  $("tHTarih").value = $("tHTarih").value || M.varsayilanAralik().son; pAc("pToplu");
+};
+$("tKapat").onclick = () => { if (!topluCalisiyor) pKapat("pToplu"); };
+$("tBirak").onclick = () => $("tDosya").click();
+$("tDosya").onchange = e => { topluEkle(e.target.files); e.target.value = ""; };
+["dragenter", "dragover"].forEach(t => $("tBirak").addEventListener(t, e => { e.preventDefault(); $("tBirak").classList.add("ustunde"); }));
+["dragleave", "drop"].forEach(t => $("tBirak").addEventListener(t, e => { e.preventDefault(); $("tBirak").classList.remove("ustunde"); }));
+$("tBirak").addEventListener("drop", e => topluEkle(e.dataTransfer.files));
+let sayac = 0;
+function topluEkle(liste) {
+  if (topluCalisiyor) return;
+  const yeni = [...liste].filter(f => f.type === "application/pdf" || f.type.startsWith("image/"))
+    .sort((a, b) => a.name.localeCompare(b.name, "tr", { numeric: true }))
+    .map(f => ({ id: ++sayac, dosya: f, tarih: $("tHTarih").value || "", firma: $("tHFirma").value.trim(), no: "", aciklama: "", durum: "bekliyor", mesaj: "" }));
+  if (!yeni.length) return bildir("PDF ya da fotoğraf seç.");
+  toplu = toplu.concat(yeni); topluCiz(); kucukResimler(yeni);
+}
+const kilit = s => s.durum === "tamam" || topluCalisiyor ? "disabled" : "";
+function topluCiz() {
+  $("tHepsine").hidden = !toplu.length;
+  $("tListe").innerHTML = toplu.map(s => `<div class="tsatir ${s.durum}" data-id="${s.id}">
+    <img class="kucuk" alt="">
+    <input type="date" data-a="tarih" value="${esc(s.tarih)}" ${kilit(s)}>
+    <input data-a="firma" list="firmalar" placeholder="Firma" autocomplete="off" value="${esc(s.firma)}" ${kilit(s)}>
+    <input data-a="no" placeholder="No" autocomplete="off" value="${esc(s.no)}" ${kilit(s)}>
+    <input data-a="aciklama" placeholder="Ne olduğu" autocomplete="off" value="${esc(s.aciklama)}" ${kilit(s)}>
+    <button class="x" title="Listeden çıkar" ${s.durum === "tamam" || topluCalisiyor ? "hidden" : ""}>×</button>
+    <div class="ad">${s.durum === "tamam" ? "✓ Yüklendi · " : s.durum === "hata" ? "✗ " + esc(s.mesaj) + " · " : ""}${esc(s.dosya.name)}</div>
+  </div>`).join("");
+  for (const s of toplu) if (s.kucuk) $("tListe").querySelector(`[data-id="${s.id}"] .kucuk`).src = s.kucuk;
+  ozetYaz();
+}
+function ozetYaz() {
+  const o = M.topluOzet(toplu);
+  $("tOzet").textContent = toplu.length ? `${toplu.length} belge · ${o.tamam} yüklendi${o.hata ? ` · ${o.hata} hata` : ""}` : "";
+}
+$("tListe").addEventListener("input", e => {
+  const a = e.target.dataset.a, r = e.target.closest(".tsatir"); if (!a || !r) return;
+  const s = toplu.find(x => x.id === +r.dataset.id); s[a] = e.target.value; e.target.classList.remove("eksik");
+});
+$("tListe").addEventListener("click", e => {
+  if (!e.target.classList.contains("x")) return;
+  const id = +e.target.closest(".tsatir").dataset.id; toplu = toplu.filter(x => x.id !== id); topluCiz();
+});
+$("tUygula").onclick = () => {
+  const t = $("tHTarih").value, f = $("tHFirma").value.trim();
+  for (const s of toplu) if (s.durum !== "tamam") { if (t && !s.tarih) s.tarih = t; if (f && !s.firma.trim()) s.firma = f; }
+  topluCiz();
+};
+async function kucukResimler(satirlar) {
+  for (const s of satirlar) {
+    try {
+      let kaynak, w, h;
+      if (s.dosya.type === "application/pdf") {
+        const pj = await pdfYukle(), doc = await pj.getDocument({ data: await s.dosya.arrayBuffer() }).promise;
+        const p = await doc.getPage(1), v1 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 160 / Math.max(v1.width, v1.height) });
+        kaynak = document.createElement("canvas"); kaynak.width = Math.ceil(v.width); kaynak.height = Math.ceil(v.height);
+        await p.render({ canvasContext: kaynak.getContext("2d"), viewport: v, background: "#fff" }).promise;
+        s.kucuk = kaynak.toDataURL("image/jpeg", 0.6); doc.destroy();
+      } else {
+        const b = await createImageBitmap(s.dosya); const t = M.sikistirHedef(b.width, b.height, 160);
+        kaynak = document.createElement("canvas"); kaynak.width = t.w; kaynak.height = t.h;
+        kaynak.getContext("2d").drawImage(b, 0, 0, t.w, t.h); b.close(); s.kucuk = kaynak.toDataURL("image/jpeg", 0.6);
+      }
+      const im = $("tListe").querySelector(`[data-id="${s.id}"] .kucuk`); if (im) im.src = s.kucuk;
+    } catch { /* önizleme yoksa da yüklenebilir */ }
+  }
+}
+$("tKaydet").onclick = async () => {
+  const H = $("tHata"); H.textContent = "";
+  const bekleyen = toplu.filter(s => s.durum !== "tamam");
+  if (!bekleyen.length) return H.textContent = toplu.length ? "Hepsi yüklendi." : "Dosya seçilmedi.";
+  let ilkEksik = null;
+  for (const s of bekleyen) {
+    const m = M.satirEksik(s); if (!m) continue;
+    const r = $("tListe").querySelector(`[data-id="${s.id}"]`);
+    r.querySelector(`[data-a="${m.startsWith("Tarih") ? "tarih" : "firma"}"]`).classList.add("eksik");
+    ilkEksik = ilkEksik || r;
+  }
+  if (ilkEksik) { ilkEksik.scrollIntoView({ block: "center" }); return H.textContent = "Kırmızı alanları doldur (tarih ve firma her belgede gerekli)."; }
+  topluCalisiyor = true; const B = $("tKaydet"); B.disabled = true; topluCiz();
+  const yuklenen = [];
+  for (let i = 0; i < bekleyen.length; i++) {
+    const s = bekleyen[i];
+    try {
+      await belgeKaydet({ tarih: s.tarih, firma: s.firma.trim(), no: s.no.trim(), aciklama: s.aciklama.trim() }, [s.dosya],
+        m => B.textContent = `${i + 1}/${bekleyen.length} · ${m}`);
+      s.durum = "tamam"; s.mesaj = ""; yuklenen.push(s.tarih);
+    } catch (e) {
+      s.durum = "hata"; s.mesaj = hataMesaji(e);
+      if (e.code === "permission-denied") { H.textContent = s.mesaj; break; }
+    }
+    topluCiz();
+  }
+  topluCalisiyor = false; B.disabled = false; B.textContent = "Hepsini kaydet"; topluCiz();
+  const o = M.topluOzet(toplu);
+  bildir(o.hata ? `${yuklenen.length} yüklendi, ${o.hata} hata. Hatalılar listede, tekrar Kaydet'e basabilirsin.` : `${yuklenen.length} belge yüklendi`, 5000);
+  if (yuklenen.length) { araligaAl(yuklenen); listele(); }
+};
+window.addEventListener("beforeunload", e => { if (topluCalisiyor || $("yKaydet").disabled) { e.preventDefault(); e.returnValue = ""; } });
 
 // --- İzinler ---
 let izinler = [];
@@ -348,7 +491,7 @@ $("izinListe").onclick = async ev => {
   try { await izinYaz(izinler.filter(x => x !== b.dataset.e)); bildir("Çıkarıldı"); } catch { bildir("Kaydedilemedi."); }
 };
 
-document.addEventListener("keydown", e => { if (e.key === "Escape") { ["pGoruntu", "pIzin"].forEach(pKapat); if (!$("yKaydet").disabled) pKapat("pYukle"); acikKayit = null; } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { ["pGoruntu", "pIzin"].forEach(pKapat); if (!topluCalisiyor) pKapat("pToplu"); if (!$("yKaydet").disabled) pKapat("pYukle"); acikKayit = null; } });
 
 // --- Açılış ---
 try {
@@ -358,7 +501,7 @@ try {
     $("girisEkrani").hidden = !!u; $("uygulama").hidden = !u;
     if (!u) { kayitlar = []; $("liste").innerHTML = ""; return; }
     $("kim").textContent = M.gorunenAd(u.email);
-    $("yukleAc").hidden = $("izinAc").hidden = !anilMi();
+    $("yukleAc").hidden = $("topluAc").hidden = $("izinAc").hidden = !anilMi();
     listele();
   });
 } catch {
