@@ -85,7 +85,6 @@
       <label>Bitiş <input type="date" id="son"></label>
     </div>
     <div id="liste"></div>
-    <div class="kota" id="kota"></div>
   </main>
 </div>
 
@@ -143,7 +142,12 @@ const pAc = id => $(id).classList.add("acik"), pKapat = id => $(id).classList.re
 $("girisForm").onsubmit = async e => {
   e.preventDefault(); $("gHata").textContent = "";
   try { await F.au.signInWithEmailAndPassword(F.auth, $("gEposta").value.trim(), $("gSifre").value); $("gSifre").value = ""; }
-  catch { $("gHata").textContent = "E-posta ya da şifre yanlış."; }
+  catch (er) {
+    const c = er && er.code;
+    $("gHata").textContent = c === "auth/network-request-failed" ? "İnternet bağlantısı yok."
+      : c === "auth/too-many-requests" ? "Çok fazla deneme oldu, biraz bekleyip tekrar dene."
+      : "E-posta ya da şifre yanlış.";
+  }
 };
 $("cikis").onclick = () => F.au.signOut(F.auth);
 
@@ -169,7 +173,7 @@ async function listele() {
 function ciz() {
   const ara = $("ara").value, L = $("liste");
   const gruplar = M.gunGrupla(kayitlar.filter(k => M.eslesir(k, ara)));
-  if (!gruplar.length) { L.innerHTML = `<div class="bos">${kayitlar.length ? "Aramaya uyan belge yok." : "Bu tarih aralığında belge yok."}</div>`; return; }
+  if (!gruplar.length) { L.innerHTML = `<div class="bos">${kayitlar.length ? "Bu tarih aralığında aramaya uyan belge yok. Eskiyse başlangıç tarihini geri al." : "Bu tarih aralığında belge yok."}</div>`; return; }
   L.innerHTML = gruplar.map(g => `<div class="gun">${M.trTarih(g.tarih)} · ${g.kayitlar.length} belge</div>` + g.kayitlar.map(k =>
     `<div class="satir" data-id="${esc(k.id)}"><span class="firma">${esc(k.firma)}</span><span class="no">${esc(k.no)}</span><span class="ack">${esc(k.aciklama)}</span><span class="sy">${k.sayfa} sayfa</span></div>`).join("")).join("");
 }
@@ -188,22 +192,29 @@ async function goster(k) {
     const { fs, db } = F;
     const sayfalar = await Promise.all(Array.from({ length: k.sayfa }, (_, n) => fs.getDoc(fs.doc(db, "irsaliye_sayfa", `${k.id}_${n}`))));
     if (acikKayit !== k) return;
-    S.innerHTML = sayfalar.map((d, n) => d.exists() ? `<img alt="Sayfa ${n + 1}" src="${d.data().v}">` : `<div class="bos">Sayfa ${n + 1} bulunamadı.</div>`).join("");
+    S.innerHTML = sayfalar.map((d, n) => d.exists() && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.data().v) ? `<img alt="Sayfa ${n + 1}" src="${d.data().v}"><div style="margin:-6px 0 12px;text-align:right"><a href="#" data-n="${n}" class="tekIndir">Sayfa ${n + 1} indir</a></div>` : `<div class="bos">Sayfa ${n + 1} bulunamadı.</div>`).join("");
   } catch { S.innerHTML = '<div class="bos">Sayfalar alınamadı.</div>'; }
 }
 $("vKapat").onclick = () => { acikKayit = null; pKapat("pGoruntu"); };
 $("vIndir").onclick = () => {
   const k = acikKayit, imgs = [...$("vSayfalar").querySelectorAll("img")];
-  const ad = `${k.tarih} ${k.firma} ${k.no || ""}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
-  imgs.forEach((im, n) => { const a = document.createElement("a"); a.href = im.src; a.download = imgs.length > 1 ? `${ad} - ${n + 1}.jpg` : `${ad}.jpg`; a.click(); });
+  const ad = dosyaAdi(k);
+  imgs.forEach((im, n) => indir(im.src, imgs.length > 1 ? `${ad} - ${n + 1}.jpg` : `${ad}.jpg`));
+};
+function indir(src, ad) { const a = document.createElement("a"); a.href = src; a.download = ad; a.click(); }
+function dosyaAdi(k) { return `${k.tarih} ${k.firma} ${k.no || ""}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim(); }
+$("vSayfalar").onclick = e => {
+  const l = e.target.closest("a.tekIndir"); if (!l) return; e.preventDefault();
+  const imgs = $("vSayfalar").querySelectorAll("img"), n = +l.dataset.n;
+  indir(imgs[n].src, imgs.length > 1 ? `${dosyaAdi(acikKayit)} - ${n + 1}.jpg` : `${dosyaAdi(acikKayit)}.jpg`);
 };
 $("vSil").onclick = async () => {
   const k = acikKayit;
   if (!k || !confirm(`${k.firma} ${k.no || ""} silinsin mi? Geri alınamaz.`)) return;
   try {
     const { fs, db } = F;
-    await fs.deleteDoc(fs.doc(db, "irsaliye", k.id));
     await Promise.all(Array.from({ length: k.sayfa }, (_, n) => fs.deleteDoc(fs.doc(db, "irsaliye_sayfa", `${k.id}_${n}`))));
+    await fs.deleteDoc(fs.doc(db, "irsaliye", k.id));
     pKapat("pGoruntu"); bildir("Silindi"); listele();
   } catch { bildir("Silinemedi. İnternet bağlantısını kontrol et."); }
 };
@@ -235,7 +246,7 @@ function dosyaEkle(liste) {
 let pdfjs = null;
 async function pdfYukle() {
   if (!pdfjs) {
-    pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+    try { pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs"); } catch { throw new Error("baglanti"); }
     pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
   }
   return pdfjs;
@@ -254,7 +265,8 @@ async function sayfalaraCevir(f, ilerle) {
   const out = [];
   if (f.type === "application/pdf") {
     const pj = await pdfYukle();
-    const doc = await pj.getDocument({ data: await f.arrayBuffer() }).promise;
+    let doc;
+    try { doc = await pj.getDocument({ data: await f.arrayBuffer() }).promise; } catch { throw new Error("okunamadi"); }
     for (let i = 1; i <= doc.numPages; i++) {
       ilerle(`${f.name}: sayfa ${i}/${doc.numPages} hazırlanıyor`);
       const p = await doc.getPage(i), v1 = p.getViewport({ scale: 1 });
@@ -265,8 +277,9 @@ async function sayfalaraCevir(f, ilerle) {
     }
   } else {
     ilerle(`${f.name} hazırlanıyor`);
-    const b = await createImageBitmap(f);
-    out.push(jpegYap(b, b.width, b.height));
+    let b;
+    try { b = await createImageBitmap(f); } catch { throw new Error("okunamadi"); }
+    try { out.push(jpegYap(b, b.width, b.height)); } finally { b.close(); }
   }
   return out;
 }
@@ -288,16 +301,26 @@ $("yKaydet").onclick = async () => {
     let sayfalar = [];
     for (const f of secilenler) sayfalar = sayfalar.concat(await sayfalaraCevir(f, ilerle));
     const ref = fs.doc(fs.collection(db, "irsaliye"));
-    for (let n = 0; n < sayfalar.length; n++) {
-      ilerle(`Yükleniyor ${n + 1}/${sayfalar.length}`);
-      await fs.setDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`), { v: sayfalar[n] });
+    let yazilan = 0;
+    try {
+      for (let n = 0; n < sayfalar.length; n++) {
+        ilerle(`Yükleniyor ${n + 1}/${sayfalar.length}`);
+        await fs.setDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`), { v: sayfalar[n] });
+        yazilan = n + 1;
+      }
+      await fs.setDoc(ref, { tarih, firma, no, aciklama, sayfa: sayfalar.length, eklenme: fs.serverTimestamp() });
+    } catch (e) {
+      await Promise.allSettled(Array.from({ length: yazilan }, (_, n) => fs.deleteDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`))));
+      throw e;
     }
-    await fs.setDoc(ref, { tarih, firma, no, aciklama, sayfa: sayfalar.length, eklenme: fs.serverTimestamp() });
     pKapat("pYukle"); bildir(`Yüklendi (${sayfalar.length} sayfa)`);
     if (tarih < $("bas").value || tarih > $("son").value) { if (tarih < $("bas").value) $("bas").value = tarih; else $("son").value = tarih; }
     listele();
   } catch (e) {
-    H.textContent = e.code === "permission-denied" ? "Yükleme yetkisi yok." : "Yüklenemedi: " + (e.message || "bilinmeyen hata");
+    H.textContent = e.code === "permission-denied" ? "Yükleme yetkisi yok."
+      : e.message === "okunamadi" ? "Dosya okunamadı. Bozuk ya da desteklenmeyen bir dosya olabilir."
+      : e.message === "Sayfa çok büyük" ? "Bir sayfa çok büyük, sığdırılamadı."
+      : "Yüklenemedi. İnternet bağlantısını kontrol edip tekrar dene.";
   } finally { B.disabled = false; B.textContent = "Kaydet"; }
 };
 
