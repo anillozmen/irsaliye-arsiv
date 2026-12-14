@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>İrsaliye Arşivi</title>
+<style>
+  :root { --ana:#0f5c5c; --acik:#e8f1f1; --kenar:#d5dddd; --yazi:#1d2626; --soluk:#66757a; --kirmizi:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--yazi); background:#f6f8f8; }
+  header { background:var(--ana); color:#fff; padding:10px 16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0 auto 0 0; font-weight:600; }
+  header .kim { font-size:13px; opacity:.85; }
+  button { font:inherit; border:1px solid var(--kenar); background:#fff; color:var(--yazi); border-radius:6px; padding:7px 12px; cursor:pointer; }
+  button.ana { background:var(--ana); border-color:var(--ana); color:#fff; }
+  header button { background:transparent; color:#fff; border-color:rgba(255,255,255,.5); }
+  header button.ana { background:#fff; color:var(--ana); border-color:#fff; }
+  button.sil { color:var(--kirmizi); border-color:#e5b7b4; }
+  button:disabled { opacity:.5; cursor:default; }
+  input, textarea { font:inherit; border:1px solid var(--kenar); border-radius:6px; padding:7px 9px; background:#fff; color:var(--yazi); }
+  main { max-width:960px; margin:0 auto; padding:14px 16px 60px; }
+  .suzgec { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .suzgec input[type=search] { flex:1; min-width:180px; }
+  .suzgec label { font-size:13px; color:var(--soluk); display:flex; gap:6px; align-items:center; }
+  .gun { margin:18px 0 6px; font-size:13px; font-weight:600; color:var(--soluk); letter-spacing:.02em; }
+  .satir { background:#fff; border:1px solid var(--kenar); border-radius:8px; padding:10px 12px; margin-bottom:6px; display:flex; gap:12px; align-items:baseline; cursor:pointer; }
+  .satir:hover { border-color:var(--ana); }
+  .satir .firma { font-weight:600; min-width:0; }
+  .satir .no { color:var(--soluk); font-size:13px; white-space:nowrap; }
+  .satir .ack { flex:1; min-width:0; color:#33403f; }
+  .satir .sy { color:var(--soluk); font-size:12px; white-space:nowrap; }
+  .bos { color:var(--soluk); padding:30px 0; text-align:center; }
+  .kutu { max-width:360px; margin:12vh auto; background:#fff; border:1px solid var(--kenar); border-radius:10px; padding:22px; }
+  .kutu h2 { margin:0 0 14px; font-size:18px; }
+  .kutu input { width:100%; margin-bottom:10px; }
+  .hata { color:var(--kirmizi); font-size:13px; min-height:18px; }
+  .perde { position:fixed; inset:0; background:rgba(10,20,20,.55); display:none; z-index:20; overflow:auto; padding:20px 10px; }
+  .perde.acik { display:block; }
+  .pencere { background:#fff; border-radius:10px; max-width:640px; margin:0 auto; padding:18px; }
+  .pencere.genis { max-width:1000px; }
+  .pencere h2 { margin:0 0 12px; font-size:17px; }
+  .alan { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; font-size:13px; color:var(--soluk); }
+  .alan input, .alan textarea { width:100%; color:var(--yazi); }
+  .dugmeler { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px; }
+  .birak { border:2px dashed var(--kenar); border-radius:10px; padding:22px; text-align:center; color:var(--soluk); margin-bottom:12px; cursor:pointer; }
+  .birak.ustunde { border-color:var(--ana); background:var(--acik); }
+  .onizleme { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .onizleme img { height:90px; border:1px solid var(--kenar); border-radius:4px; }
+  .sayfalar img { width:100%; display:block; margin-bottom:10px; border:1px solid var(--kenar); border-radius:4px; background:#fafafa; }
+  .ust-bilgi { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:10px; }
+  .ust-bilgi .firma { font-size:18px; font-weight:600; }
+  .izin-satir { display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--acik); }
+  .bildirim { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1d2626; color:#fff; padding:9px 16px; border-radius:8px; display:none; z-index:40; max-width:90vw; }
+  .kota { font-size:12px; color:var(--soluk); margin-top:24px; text-align:center; }
+  @media (max-width:600px) {
+    .satir { flex-wrap:wrap; gap:2px 10px; }
+    .satir .ack { flex-basis:100%; order:3; }
+    header h1 { font-size:16px; }
+  }
+</style>
+</head>
+<body>
+<div id="girisEkrani" hidden>
+  <form class="kutu" id="girisForm">
+    <h2>İrsaliye Arşivi</h2>
+    <input id="gEposta" type="email" placeholder="E-posta" autocomplete="username" required>
+    <input id="gSifre" type="password" placeholder="Şifre" autocomplete="current-password" required>
+    <div class="hata" id="gHata"></div>
+    <button class="ana" style="width:100%">Giriş</button>
+  </form>
+</div>
+
+<div id="uygulama" hidden>
+  <header>
+    <h1>İrsaliye Arşivi</h1>
+    <span class="kim" id="kim"></span>
+    <button class="ana" id="yukleAc" hidden>+ Yükle</button>
+    <button id="izinAc" hidden>İzinler</button>
+    <button id="cikis">Çıkış</button>
+  </header>
+  <main>
+    <div class="suzgec">
+      <input type="search" id="ara" placeholder="Ara: firma, numara ya da ne olduğu">
+      <label>Başlangıç <input type="date" id="bas"></label>
+      <label>Bitiş <input type="date" id="son"></label>
+    </div>
+    <div id="liste"></div>
+    <div class="kota" id="kota"></div>
+  </main>
+</div>
+
+<div class="perde" id="pGoruntu"><div class="pencere genis">
+  <div class="ust-bilgi"><span class="firma" id="vFirma"></span><span id="vNo"></span><span id="vTarih"></span></div>
+  <div id="vAck" style="margin-bottom:12px"></div>
+  <div class="dugmeler" style="justify-content:flex-start;margin:0 0 12px">
+    <button id="vIndir">İndir</button>
+    <button id="vDuzenle" hidden>Düzenle</button>
+    <button id="vSil" class="sil" hidden>Sil</button>
+    <button id="vKapat" style="margin-left:auto">Kapat</button>
+  </div>
+  <div class="sayfalar" id="vSayfalar"></div>
+</div></div>
+
+<div class="perde" id="pYukle"><div class="pencere">
+  <h2 id="yBaslik">Belge yükle</h2>
+  <div id="yDosyaAlani">
+    <div class="birak" id="birak">PDF ya da fotoğrafı buraya bırak veya <u>dosya seç</u><br><small>Birden çok fotoğraf seçilirse tek belgenin sayfaları olur.</small></div>
+    <input type="file" id="dosya" accept="application/pdf,image/*" multiple hidden>
+    <div class="onizleme" id="onizleme"></div>
+  </div>
+  <label class="alan">Tarih <input type="date" id="yTarih" required></label>
+  <label class="alan">Firma <input id="yFirma" list="firmalar" required autocomplete="off"></label>
+  <datalist id="firmalar"></datalist>
+  <label class="alan">İrsaliye / fiş no <input id="yNo" autocomplete="off"></label>
+  <label class="alan">Ne olduğu <textarea id="yAck" rows="2"></textarea></label>
+  <div class="hata" id="yHata"></div>
+  <div class="dugmeler"><button id="yVazgec">Vazgeç</button><button class="ana" id="yKaydet">Kaydet</button></div>
+</div></div>
+
+<div class="perde" id="pIzin"><div class="pencere">
+  <h2>İzinler</h2>
+  <p style="margin:0 0 10px;font-size:13px;color:var(--soluk)">Buradaki e-postalar belgeleri görebilir. Hesabı önce Firebase konsolunda aç (Authentication → Add user), sonra e-postayı buraya ekle.</p>
+  <div id="izinListe"></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><input id="izinYeni" type="email" placeholder="ornek@eposta.com" style="flex:1"><button class="ana" id="izinEkle">Ekle</button></div>
+  <div class="dugmeler"><button id="izinKapat">Kapat</button></div>
+</div></div>
+
+<div class="bildirim" id="bildirim"></div>
+
+<script type="module">
+import * as M from "./mantik.js";
+import { fbAc, ANIL_UID } from "./firebase-ayar.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let F, kayitlar = [], acikKayit = null, duzenlenen = null, secilenler = [];
+const anilMi = () => F && F.auth.currentUser && F.auth.currentUser.uid === ANIL_UID;
+
+function bildir(m, sure = 2600) { const b = $("bildirim"); b.textContent = m; b.style.display = "block"; clearTimeout(bildir.t); bildir.t = setTimeout(() => b.style.display = "none", sure); }
+const pAc = id => $(id).classList.add("acik"), pKapat = id => $(id).classList.remove("acik");
+
+// --- Giriş ---
+$("girisForm").onsubmit = async e => {
+  e.preventDefault(); $("gHata").textContent = "";
+  try { await F.au.signInWithEmailAndPassword(F.auth, $("gEposta").value.trim(), $("gSifre").value); $("gSifre").value = ""; }
+  catch { $("gHata").textContent = "E-posta ya da şifre yanlış."; }
+};
+$("cikis").onclick = () => F.au.signOut(F.auth);
+
+// --- Liste ---
+async function listele() {
+  const bas = $("bas").value, son = $("son").value;
+  const L = $("liste");
+  if (!bas || !son || bas > son) { L.innerHTML = '<div class="bos">Tarih aralığını kontrol et.</div>'; return; }
+  L.innerHTML = '<div class="bos">Yükleniyor…</div>';
+  try {
+    const { fs, db } = F;
+    const q = fs.query(fs.collection(db, "irsaliye"), fs.where("tarih", ">=", bas), fs.where("tarih", "<=", son), fs.orderBy("tarih", "desc"));
+    const s = await fs.getDocs(q);
+    kayitlar = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    $("firmalar").innerHTML = [...new Set(kayitlar.map(k => k.firma).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr")).map(f => `<option value="${esc(f)}">`).join("");
+    ciz();
+  } catch (e) {
+    L.innerHTML = e.code === "permission-denied"
+      ? '<div class="bos">Bu hesabın belgeleri görme izni yok. Anıl\'a haber ver.</div>'
+      : '<div class="bos">Liste alınamadı. İnternet bağlantısını kontrol edip sayfayı yenile.</div>';
+  }
+}
+function ciz() {
+  const ara = $("ara").value, L = $("liste");
+  const gruplar = M.gunGrupla(kayitlar.filter(k => M.eslesir(k, ara)));
+  if (!gruplar.length) { L.innerHTML = `<div class="bos">${kayitlar.length ? "Aramaya uyan belge yok." : "Bu tarih aralığında belge yok."}</div>`; return; }
+  L.innerHTML = gruplar.map(g => `<div class="gun">${M.trTarih(g.tarih)} · ${g.kayitlar.length} belge</div>` + g.kayitlar.map(k =>
+    `<div class="satir" data-id="${esc(k.id)}"><span class="firma">${esc(k.firma)}</span><span class="no">${esc(k.no)}</span><span class="ack">${esc(k.aciklama)}</span><span class="sy">${k.sayfa} sayfa</span></div>`).join("")).join("");
+}
+$("liste").onclick = e => { const s = e.target.closest(".satir"); if (s) goster(kayitlar.find(k => k.id === s.dataset.id)); };
+$("ara").oninput = ciz;
+$("bas").onchange = $("son").onchange = listele;
+
+// --- Görüntüleyici ---
+async function goster(k) {
+  if (!k) return;
+  acikKayit = k;
+  $("vFirma").textContent = k.firma; $("vNo").textContent = k.no || ""; $("vTarih").textContent = M.trTarih(k.tarih); $("vAck").textContent = k.aciklama || "";
+  $("vDuzenle").hidden = $("vSil").hidden = !anilMi();
+  const S = $("vSayfalar"); S.innerHTML = '<div class="bos">Sayfalar yükleniyor…</div>'; pAc("pGoruntu");
+  try {
+    const { fs, db } = F;
+    const sayfalar = await Promise.all(Array.from({ length: k.sayfa }, (_, n) => fs.getDoc(fs.doc(db, "irsaliye_sayfa", `${k.id}_${n}`))));
+    if (acikKayit !== k) return;
+    S.innerHTML = sayfalar.map((d, n) => d.exists() ? `<img alt="Sayfa ${n + 1}" src="${d.data().v}">` : `<div class="bos">Sayfa ${n + 1} bulunamadı.</div>`).join("");
+  } catch { S.innerHTML = '<div class="bos">Sayfalar alınamadı.</div>'; }
+}
+$("vKapat").onclick = () => { acikKayit = null; pKapat("pGoruntu"); };
+$("vIndir").onclick = () => {
+  const k = acikKayit, imgs = [...$("vSayfalar").querySelectorAll("img")];
+  const ad = `${k.tarih} ${k.firma} ${k.no || ""}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+  imgs.forEach((im, n) => { const a = document.createElement("a"); a.href = im.src; a.download = imgs.length > 1 ? `${ad} - ${n + 1}.jpg` : `${ad}.jpg`; a.click(); });
+};
+$("vSil").onclick = async () => {
+  const k = acikKayit;
+  if (!k || !confirm(`${k.firma} ${k.no || ""} silinsin mi? Geri alınamaz.`)) return;
+  try {
+    const { fs, db } = F;
+    await fs.deleteDoc(fs.doc(db, "irsaliye", k.id));
+    await Promise.all(Array.from({ length: k.sayfa }, (_, n) => fs.deleteDoc(fs.doc(db, "irsaliye_sayfa", `${k.id}_${n}`))));
+    pKapat("pGoruntu"); bildir("Silindi"); listele();
+  } catch { bildir("Silinemedi. İnternet bağlantısını kontrol et."); }
+};
+$("vDuzenle").onclick = () => { duzenlenen = acikKayit; pKapat("pGoruntu"); yukleAc(); };
+
+// --- Yükleme ---
+function yukleAc() {
+  const d = duzenlenen;
+  $("yBaslik").textContent = d ? "Belgeyi düzenle" : "Belge yükle";
+  $("yDosyaAlani").hidden = !!d;
+  $("yTarih").value = d ? d.tarih : M.varsayilanAralik().son;
+  $("yFirma").value = d ? d.firma : ""; $("yNo").value = d ? (d.no || "") : ""; $("yAck").value = d ? (d.aciklama || "") : "";
+  secilenler = []; $("onizleme").innerHTML = ""; $("yHata").textContent = ""; $("yKaydet").disabled = false; $("yKaydet").textContent = "Kaydet";
+  pAc("pYukle");
+}
+$("yukleAc").onclick = () => { duzenlenen = null; yukleAc(); };
+$("yVazgec").onclick = () => { if (!$("yKaydet").disabled) pKapat("pYukle"); };
+$("birak").onclick = () => $("dosya").click();
+$("dosya").onchange = e => dosyaEkle(e.target.files);
+["dragenter", "dragover"].forEach(t => $("birak").addEventListener(t, e => { e.preventDefault(); $("birak").classList.add("ustunde"); }));
+["dragleave", "drop"].forEach(t => $("birak").addEventListener(t, e => { e.preventDefault(); $("birak").classList.remove("ustunde"); }));
+$("birak").addEventListener("drop", e => dosyaEkle(e.dataTransfer.files));
+function dosyaEkle(liste) {
+  for (const f of liste) if (f.type === "application/pdf" || f.type.startsWith("image/")) secilenler.push(f);
+  $("onizleme").innerHTML = secilenler.map(f => f.type === "application/pdf" ? `<span class="satir" style="cursor:default">📄 ${esc(f.name)}</span>` : `<img src="${URL.createObjectURL(f)}">`).join("");
+  $("dosya").value = "";
+}
+
+let pdfjs = null;
+async function pdfYukle() {
+  if (!pdfjs) {
+    pdfjs = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+  }
+  return pdfjs;
+}
+const SINIR = 900000;
+function jpegYap(kaynak, w, h) {
+  for (const enUzun of [1600, 1200]) {
+    const t = M.sikistirHedef(w, h, enUzun), c = document.createElement("canvas");
+    c.width = t.w; c.height = t.h;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, t.w, t.h); x.drawImage(kaynak, 0, 0, t.w, t.h);
+    for (let q = 0.7; q >= 0.29; q -= 0.1) { const v = c.toDataURL("image/jpeg", q); if (v.length <= SINIR) return v; }
+  }
+  throw new Error("Sayfa çok büyük");
+}
+async function sayfalaraCevir(f, ilerle) {
+  const out = [];
+  if (f.type === "application/pdf") {
+    const pj = await pdfYukle();
+    const doc = await pj.getDocument({ data: await f.arrayBuffer() }).promise;
+    for (let i = 1; i <= doc.numPages; i++) {
+      ilerle(`${f.name}: sayfa ${i}/${doc.numPages} hazırlanıyor`);
+      const p = await doc.getPage(i), v1 = p.getViewport({ scale: 1 });
+      const v = p.getViewport({ scale: 1600 / Math.max(v1.width, v1.height) });
+      const c = document.createElement("canvas"); c.width = Math.ceil(v.width); c.height = Math.ceil(v.height);
+      await p.render({ canvasContext: c.getContext("2d"), viewport: v, background: "#fff" }).promise;
+      out.push(jpegYap(c, c.width, c.height));
+    }
+  } else {
+    ilerle(`${f.name} hazırlanıyor`);
+    const b = await createImageBitmap(f);
+    out.push(jpegYap(b, b.width, b.height));
+  }
+  return out;
+}
+
+$("yKaydet").onclick = async () => {
+  const tarih = $("yTarih").value, firma = $("yFirma").value.trim(), no = $("yNo").value.trim(), aciklama = $("yAck").value.trim();
+  const H = $("yHata"); H.textContent = "";
+  if (!tarih) return H.textContent = "Tarih gerekli.";
+  if (!firma) return H.textContent = "Firma gerekli.";
+  if (!duzenlenen && !secilenler.length) return H.textContent = "Dosya seçilmedi.";
+  const B = $("yKaydet"); B.disabled = true;
+  const { fs, db } = F;
+  try {
+    if (duzenlenen) {
+      await fs.updateDoc(fs.doc(db, "irsaliye", duzenlenen.id), { tarih, firma, no, aciklama });
+      pKapat("pYukle"); bildir("Kaydedildi"); duzenlenen = null; listele(); return;
+    }
+    const ilerle = m => B.textContent = m;
+    let sayfalar = [];
+    for (const f of secilenler) sayfalar = sayfalar.concat(await sayfalaraCevir(f, ilerle));
+    const ref = fs.doc(fs.collection(db, "irsaliye"));
+    for (let n = 0; n < sayfalar.length; n++) {
+      ilerle(`Yükleniyor ${n + 1}/${sayfalar.length}`);
+      await fs.setDoc(fs.doc(db, "irsaliye_sayfa", `${ref.id}_${n}`), { v: sayfalar[n] });
+    }
+    await fs.setDoc(ref, { tarih, firma, no, aciklama, sayfa: sayfalar.length, eklenme: fs.serverTimestamp() });
+    pKapat("pYukle"); bildir(`Yüklendi (${sayfalar.length} sayfa)`);
+    if (tarih < $("bas").value || tarih > $("son").value) { if (tarih < $("bas").value) $("bas").value = tarih; else $("son").value = tarih; }
+    listele();
+  } catch (e) {
+    H.textContent = e.code === "permission-denied" ? "Yükleme yetkisi yok." : "Yüklenemedi: " + (e.message || "bilinmeyen hata");
+  } finally { B.disabled = false; B.textContent = "Kaydet"; }
+};
+
+// --- İzinler ---
+let izinler = [];
+async function izinOku() {
+  const d = await F.fs.getDoc(F.fs.doc(F.db, "ayar", "irsaliye"));
+  izinler = d.exists() ? (d.data().epostalar || []) : [];
+  $("izinListe").innerHTML = izinler.length
+    ? izinler.map(e => `<div class="izin-satir"><span>${esc(e)}</span><button class="sil" data-e="${esc(e)}">Çıkar</button></div>`).join("")
+    : '<div class="bos" style="padding:10px 0">Henüz kimse yok.</div>';
+}
+async function izinYaz(liste) { await F.fs.setDoc(F.fs.doc(F.db, "ayar", "irsaliye"), { epostalar: liste }); await izinOku(); }
+$("izinAc").onclick = async () => { pAc("pIzin"); try { await izinOku(); } catch { bildir("İzinler okunamadı."); } };
+$("izinKapat").onclick = () => pKapat("pIzin");
+$("izinEkle").onclick = async () => {
+  const e = $("izinYeni").value.trim().toLocaleLowerCase("en");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return bildir("Geçerli bir e-posta yaz.");
+  if (izinler.includes(e)) return bildir("Zaten listede.");
+  try { await izinYaz([...izinler, e]); $("izinYeni").value = ""; bildir("Eklendi"); } catch { bildir("Kaydedilemedi."); }
+};
+$("izinListe").onclick = async ev => {
+  const b = ev.target.closest("button[data-e]"); if (!b) return;
+  if (!confirm(`${b.dataset.e} artık belgeleri göremesin mi?`)) return;
+  try { await izinYaz(izinler.filter(x => x !== b.dataset.e)); bildir("Çıkarıldı"); } catch { bildir("Kaydedilemedi."); }
+};
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") { ["pGoruntu", "pIzin"].forEach(pKapat); if (!$("yKaydet").disabled) pKapat("pYukle"); acikKayit = null; } });
+
+// --- Açılış ---
+try {
+  F = await fbAc();
+  const a = M.varsayilanAralik(); $("bas").value = a.bas; $("son").value = a.son;
+  F.au.onAuthStateChanged(F.auth, u => {
+    $("girisEkrani").hidden = !!u; $("uygulama").hidden = !u;
+    if (!u) { kayitlar = []; $("liste").innerHTML = ""; return; }
+    $("kim").textContent = u.email || "";
+    $("yukleAc").hidden = $("izinAc").hidden = !anilMi();
+    listele();
+  });
+} catch {
+  document.body.innerHTML = '<div class="kutu">Sayfa açılamadı. İnternet bağlantısını kontrol edip yenile.</div>';
+}
+</script>
+</body>
+</html>
