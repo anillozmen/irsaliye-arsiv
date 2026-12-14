@@ -154,8 +154,8 @@
 <div class="bildirim" id="bildirim"></div>
 
 <script type="module">
-import * as M from "./mantik.js";
-import { fbAc, ANIL_UID } from "./firebase-ayar.js";
+import * as M from "./mantik.js?v=b85e910f";
+import { fbAc, ANIL_UID } from "./firebase-ayar.js?v=f46529a1";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
